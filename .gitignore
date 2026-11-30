@@ -1,0 +1,22 @@
+# Modified from hnswlib (https://github.com/nmslib/hnswlib, commit c1b9b79a) for Rewind-HNSW by Kaisong Huang and Victor Shea, 2025 to 2026.
+
+# Build and temporary files
+build/
+tmp/
+
+# Written by benchmark/run.py
+/benchmark/.deps/
+/benchmark/bin/
+/benchmark/data/
+/benchmark/work/
+/benchmark/results/
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Editor and OS files
+.idea/
+.vscode/
+.vs/
+.DS_Store

@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the Rewind-HNSW paper."
+title: "Rewind-HNSW"
+type: software
+license: Apache-2.0
+repository-code: "https://github.com/uofc-dsil/rewind-hnsw"
+authors:
+  - family-names: "Huang"
+    given-names: "Kaisong"
+  - family-names: "Shea"
+    given-names: "Victor Harry"
+preferred-citation:
+  type: unpublished
+  title: "Rewind-HNSW: Memory-Efficient Multi-Versioned Vector Index"
+  year: 2026
+  authors:
+    - family-names: "Shea"
+      given-names: "Victor Harry"
+    - family-names: "Chen"
+      given-names: "Qi"
+    - family-names: "Lu"
+      given-names: "Baotong"
+    - family-names: "Zhang"
+      given-names: "Qianxi"
+    - family-names: "Wang"
+      given-names: "Tianzheng"
+    - family-names: "Huang"
+      given-names: "Kaisong"

@@ -1,0 +1,473 @@
+{
+    "latency-most-recent": {
+        "measures": "Mean latency of queries on the most recent version, with 20 versions retained, at the search width where each system first reached recall 0.99 in the paper",
+        "M": 16,
+        "ef_construction": 200,
+        "seed": 100,
+        "threads": 1,
+        "workloads": [
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "most-recent",
+                "efs": { "naive": [143], "rewindhnsw": [143], "tanns": [144], "ctanns": [144] }
+            },
+            {
+                "dataset": "deep",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "most-recent",
+                "efs": { "naive": [173], "rewindhnsw": [173], "tanns": [175], "ctanns": [175] }
+            },
+            {
+                "dataset": "glove",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "most-recent",
+                "efs": { "naive": [11650], "rewindhnsw": [11650], "tanns": [11690], "ctanns": [11700] }
+            },
+            {
+                "dataset": "gist",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "most-recent",
+                "efs": { "naive": [1710], "rewindhnsw": [1710], "tanns": [1690], "ctanns": [1690] }
+            }
+        ]
+    },
+    "latency-historical": {
+        "measures": "Recall@10 and mean latency of skewed and uniform queries over 20 versions, at the widths of the paper's Evaluation (skewed) and at the width where each system first reached recall 0.99",
+        "M": 16,
+        "ef_construction": 200,
+        "seed": 100,
+        "threads": 1,
+        "workloads": [
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "skewed",
+                "efs": {
+                    "naive": [40, 80, 131, 160],
+                    "rewindhnsw": [40, 80, 131, 160],
+                    "tanns": [40, 80, 132, 160],
+                    "ctanns": [40, 80, 132, 160]
+                }
+            },
+            {
+                "dataset": "deep",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "skewed",
+                "efs": {
+                    "naive": [40, 80, 156, 160],
+                    "rewindhnsw": [40, 80, 156, 160],
+                    "tanns": [40, 80, 156, 160],
+                    "ctanns": [40, 80, 156, 160]
+                }
+            },
+            {
+                "dataset": "glove",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "skewed",
+                "efs": {
+                    "naive": [640, 1280, 2560, 5120, 9390, 10240],
+                    "rewindhnsw": [640, 1280, 2560, 5120, 9390, 10240],
+                    "tanns": [640, 1280, 2560, 5120, 9570, 10240],
+                    "ctanns": [640, 1280, 2560, 5120, 9600, 10240]
+                }
+            },
+            {
+                "dataset": "gist",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "skewed",
+                "efs": {
+                    "naive": [160, 320, 640, 1280, 1420, 2560],
+                    "rewindhnsw": [160, 320, 640, 1280, 1420, 2560],
+                    "tanns": [160, 320, 640, 1280, 1460, 2560],
+                    "ctanns": [160, 320, 640, 1280, 1460, 2560]
+                }
+            },
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "uniform",
+                "efs": { "naive": [116], "rewindhnsw": [116], "tanns": [116], "ctanns": [116] }
+            },
+            {
+                "dataset": "deep",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "uniform",
+                "efs": { "naive": [140], "rewindhnsw": [140], "tanns": [140], "ctanns": [140] }
+            },
+            {
+                "dataset": "glove",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "uniform",
+                "efs": { "naive": [6550], "rewindhnsw": [6550], "tanns": [6550], "ctanns": [6540] }
+            },
+            {
+                "dataset": "gist",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "uniform",
+                "efs": { "naive": [1090], "rewindhnsw": [1090], "tanns": [1090], "ctanns": [1090] }
+            }
+        ]
+    },
+    "identical-results": {
+        "measures": "Whether naive versioning and Rewind-HNSW return the same results: the ids each returns for every uniform query over 20 versions of BIGANN and DEEP at search widths 110, 118 and 126, and the number of queries for which the ids differ",
+        "M": 16,
+        "ef_construction": 200,
+        "seed": 100,
+        "threads": 1,
+        "save_ids": true,
+        "workloads": [
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "uniform",
+                "efs": { "naive": [110, 118, 126], "rewindhnsw": [110, 118, 126] }
+            },
+            {
+                "dataset": "deep",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "uniform",
+                "efs": { "naive": [110, 118, 126], "rewindhnsw": [110, 118, 126] }
+            }
+        ]
+    },
+    "memory": {
+        "measures": "Memory usage for 20 versions, and of a single-version HNSW index of the most recent version (hnsw)",
+        "M": 16,
+        "ef_construction": 200,
+        "seed": 100,
+        "threads": 1,
+        "workloads": [
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "most-recent",
+                "efs": {
+                    "hnsw": [10],
+                    "naive": [10],
+                    "rewindhnsw": [10],
+                    "tanns": [10],
+                    "ctanns": [10]
+                }
+            },
+            {
+                "dataset": "deep",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "most-recent",
+                "efs": {
+                    "hnsw": [10],
+                    "naive": [10],
+                    "rewindhnsw": [10],
+                    "tanns": [10],
+                    "ctanns": [10]
+                }
+            },
+            {
+                "dataset": "glove",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "most-recent",
+                "efs": {
+                    "hnsw": [10],
+                    "naive": [10],
+                    "rewindhnsw": [10],
+                    "tanns": [10],
+                    "ctanns": [10]
+                }
+            },
+            {
+                "dataset": "gist",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "most-recent",
+                "efs": {
+                    "hnsw": [10],
+                    "naive": [10],
+                    "rewindhnsw": [10],
+                    "tanns": [10],
+                    "ctanns": [10]
+                }
+            }
+        ]
+    },
+    "history-statistics": {
+        "measures": "What the retained history of Rewind-HNSW holds after 20 versions: reverse deltas per adjacency list, neighbors replaced per reverse delta, the length of the lists the deltas restore, and the bytes of the packed deltas divided by the bytes whole copies of those lists would take. The bytes count delta records only, without each history's header, offset table and free space. No query runs, and the width is not used",
+        "M": 16,
+        "ef_construction": 200,
+        "seed": 100,
+        "threads": 1,
+        "history": true,
+        "workloads": [
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "most-recent",
+                "efs": { "rewindhnsw": [10] }
+            },
+            {
+                "dataset": "deep",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "most-recent",
+                "efs": { "rewindhnsw": [10] }
+            },
+            {
+                "dataset": "glove",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "most-recent",
+                "efs": { "rewindhnsw": [10] }
+            },
+            {
+                "dataset": "gist",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "most-recent",
+                "efs": { "rewindhnsw": [10] }
+            }
+        ]
+    },
+    "latency-by-target-version": {
+        "measures": "Mean latency at search width 160 on BIGANN with 20 versions, by target version, every query at each version",
+        "M": 16,
+        "ef_construction": 200,
+        "seed": 100,
+        "threads": 1,
+        "by_version": true,
+        "workloads": [
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "every-version",
+                "efs": { "naive": [160], "rewindhnsw": [160], "tanns": [160], "ctanns": [160] }
+            }
+        ]
+    },
+    "deletions": {
+        "measures": "Mean latency of queries over both versions, memory usage and build time on BIGANN with two versions, by the share deleted in version 2, at the width where each system first reached recall 0.99",
+        "M": 16,
+        "ef_construction": 200,
+        "seed": 100,
+        "threads": 1,
+        "workloads": [
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 2,
+                "queries": "every-version",
+                "delete_percent": 0,
+                "efs": { "naive": [145], "rewindhnsw": [145], "tanns": [145], "ctanns": [145] }
+            },
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 2,
+                "queries": "every-version",
+                "delete_percent": 10,
+                "efs": { "naive": [139], "rewindhnsw": [137], "tanns": [139], "ctanns": [139] }
+            },
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 2,
+                "queries": "every-version",
+                "delete_percent": 20,
+                "efs": { "naive": [139], "rewindhnsw": [135], "tanns": [135], "ctanns": [135] }
+            },
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 2,
+                "queries": "every-version",
+                "delete_percent": 30,
+                "efs": { "naive": [135], "rewindhnsw": [128], "tanns": [129], "ctanns": [129] }
+            },
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 2,
+                "queries": "every-version",
+                "delete_percent": 40,
+                "efs": { "naive": [135], "rewindhnsw": [125], "tanns": [126], "ctanns": [126] }
+            },
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 2,
+                "queries": "every-version",
+                "delete_percent": 50,
+                "efs": { "naive": [129], "rewindhnsw": [117], "tanns": [125], "ctanns": [125] }
+            }
+        ]
+    },
+    "deletions-20": {
+        "measures": "Mean latency of uniform queries on BIGANN with 20 versions, where from version 2 on each version deletes 0%, 1% or 10% of the vectors visible at the version before, without naive versioning, at the width where each system first reached recall 0.99",
+        "M": 16,
+        "ef_construction": 200,
+        "seed": 100,
+        "threads": 1,
+        "workloads": [
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "uniform",
+                "delete_percent_per_batch": 0,
+                "efs": { "rewindhnsw": [116], "tanns": [116], "ctanns": [116] }
+            },
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "uniform",
+                "delete_percent_per_batch": 1,
+                "efs": { "rewindhnsw": [111], "tanns": [117], "ctanns": [117] }
+            },
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "uniform",
+                "delete_percent_per_batch": 10,
+                "efs": { "rewindhnsw": [91], "tanns": [101], "ctanns": [101] }
+            }
+        ]
+    },
+    "retained-versions": {
+        "measures": "Mean latency of skewed queries and memory usage on BIGANN at 10, 20, 50 and 100 versions, at the width where each system first reached recall 0.99",
+        "M": 16,
+        "ef_construction": 200,
+        "seed": 100,
+        "threads": 1,
+        "workloads": [
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 10,
+                "queries": "skewed",
+                "efs": { "naive": [131], "rewindhnsw": [131], "tanns": [132], "ctanns": [132] }
+            },
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "skewed",
+                "efs": { "naive": [131], "rewindhnsw": [131], "tanns": [132], "ctanns": [132] }
+            },
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 50,
+                "queries": "skewed",
+                "efs": { "naive": [133], "rewindhnsw": [133], "tanns": [133], "ctanns": [133] }
+            },
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 100,
+                "queries": "skewed",
+                "efs": { "naive": [134], "rewindhnsw": [134], "tanns": [135], "ctanns": [135] }
+            }
+        ]
+    },
+    "retained-versions-1000": {
+        "measures": "Memory usage and mean latency of uniform queries on BIGANN at 1,000 versions, without naive versioning, at search widths 110 to 120, around the width where each system first reached recall 0.99",
+        "M": 16,
+        "ef_construction": 200,
+        "seed": 100,
+        "threads": 1,
+        "workloads": [
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 1000,
+                "queries": "uniform",
+                "efs": {
+                    "rewindhnsw": [110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120],
+                    "tanns": [110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120],
+                    "ctanns": [110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120]
+                }
+            }
+        ]
+    },
+    "larger-datasets": {
+        "measures": "Memory usage and mean latency of skewed queries over 20 versions of BIGANN with 1M, 5M and 10M vectors, at the width where each system first reached recall 0.99",
+        "M": 16,
+        "ef_construction": 200,
+        "seed": 100,
+        "threads": 1,
+        "workloads": [
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "skewed",
+                "efs": { "rewindhnsw": [131], "tanns": [132], "ctanns": [132] }
+            },
+            {
+                "dataset": "bigann",
+                "n": 5000000,
+                "versions": 20,
+                "queries": "skewed",
+                "efs": { "rewindhnsw": [205], "tanns": [205], "ctanns": [205] }
+            },
+            {
+                "dataset": "bigann",
+                "n": 10000000,
+                "versions": 20,
+                "queries": "skewed",
+                "efs": { "rewindhnsw": [249], "tanns": [250], "ctanns": [255] }
+            }
+        ]
+    },
+    "larger-datasets-uniform": {
+        "measures": "Mean latency of uniform queries over 20 versions of BIGANN with 10M vectors, without naive versioning, at the width where each system first reached recall 0.99",
+        "M": 16,
+        "ef_construction": 200,
+        "seed": 100,
+        "threads": 1,
+        "workloads": [
+            {
+                "dataset": "bigann",
+                "n": 10000000,
+                "versions": 20,
+                "queries": "uniform",
+                "efs": { "rewindhnsw": [220], "tanns": [220], "ctanns": [220] }
+            }
+        ]
+    },
+    "ablation": {
+        "measures": "Memory usage and mean latency of skewed queries of the last ablation stage, Rewind-HNSW itself, over 20 versions on BIGANN. The earlier stages are not in this repository",
+        "M": 16,
+        "ef_construction": 200,
+        "seed": 100,
+        "threads": 1,
+        "workloads": [
+            {
+                "dataset": "bigann",
+                "n": 1000000,
+                "versions": 20,
+                "queries": "skewed",
+                "efs": { "rewindhnsw": [131] }
+            }
+        ]
+    }
+}

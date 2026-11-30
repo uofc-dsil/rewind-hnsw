@@ -1,0 +1,456 @@
+"""Run one experiment of the Rewind-HNSW paper from start to finish.
+
+    python3 run.py <experiment> [--smoke] [--threads N]
+
+<experiment> is a name in experiments.json. README.md describes each one.
+
+What a run does, in order:
+
+  1. Reads the experiment's settings from experiments.json.
+  2. Fetches hnswlib and TANNS at fixed commits into .deps/.
+  3. Goes through the workloads of the experiment. A workload is a dataset, a number of vectors,
+     a number of versions and a query set, with the search widths (ef) each system runs at.
+     The widths are fixed: they are the widths of the paper's results.
+     For each workload it
+       a. prepares the dataset in data/ (downloading it, or slicing a smaller BIGANN or DEEP size
+          from a larger prepared one),
+       b. generates the workload in work/ (operations, queries, and exact ground truth),
+       c. builds the benchmark driver into bin/ with CMake and runs it once per system,
+       d. writes the measurements so far to results/<experiment>/results.txt.
+
+Steps 2, 3a, and 3b are skipped when their outputs already exist. In step 3c, CMake recompiles a
+driver only when its source, headers, or compiler flags change. Delete bin/ after changing CXX.
+
+--smoke          run on a small synthetic dataset in a minute or two (writes to <exp>-smoke/)
+--threads N      override build threads for Rewind-HNSW and hnswlib (default: 1)
+
+Requires git, CMake, Make, a C++20 compiler (CXX env var, defaulting to g++), and Python 3.10.12,
+3.11.4, or newer with numpy (plus h5py for GloVe).
+"""
+
+import argparse
+import functools
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+BENCHMARK_DIR = Path(__file__).resolve().parent
+
+# Import helper scripts directly from shared/ (plain directory, not a package).
+sys.path.insert(0, str(BENCHMARK_DIR / "shared"))
+import compare_ids  # shared/compare_ids.py: compare returned IDs across systems
+import prepare  # shared/prepare.py: dataset downloads and workload generation
+
+# The systems Rewind-HNSW is compared with. Their code is fetched at these commits and compiled without
+# changes.
+UPSTREAM_CODE = {
+    # hnswlib at the commit Rewind-HNSW is built on (its headers equal v0.8.0).
+    # Naive versioning and single-version HNSW use it.
+    "hnswlib": (
+        "https://github.com/nmslib/hnswlib.git",
+        "c1b9b79af3d10c6ee7b5d0afa1ce851ae975254c",
+    ),
+    # TANNS and compressed TANNS.
+    "TimestampGraph": (
+        "https://github.com/BUAA-BDA/TimestampGraph.git",
+        "0e8b0aeb334cde61a81688f194cf64b7d230dd84",
+    ),
+}
+
+# The columns of results.txt. The first five describe the workload, the rest come from the driver.
+RESULT_COLUMNS = [
+    "dataset",
+    "n",
+    "versions",
+    "queries",
+    "deleted",
+    "system",
+    "ef",
+    "target",
+    "recall",
+    "mean_us",
+    "requests",
+    "build_s",
+    "index_bytes",
+    "threads",
+]
+# The columns of results.txt for an experiment with "history" set, which runs no query.
+HISTORY_COLUMNS = [
+    "dataset",
+    "n",
+    "versions",
+    "system",
+    "lists",
+    "deltas",
+    "deltas_per_list",
+    "neighbors_per_delta",
+    "list_length",
+    "bytes_vs_copies",
+]
+
+# Smoke runs shrink each workload by SMOKE_SHRINK (keeping at least SMOKE_VECTORS_PER_VERSION
+# synthetic vectors per version for ground truth) and evaluate the first SMOKE_QUERIES queries.
+SMOKE_SHRINK = 500
+SMOKE_VECTORS_PER_VERSION = 50
+SMOKE_QUERIES = 100
+
+# Prefix datasets where a smaller subset is an exact prefix of a larger one (with a separate query
+# file), so a smaller size can be sliced from a larger prepared copy instead of downloading again.
+PREFIX_DATASETS = ("bigann", "deep")
+
+
+def read_arguments():
+    """Parses command-line flags (experiment name, --smoke, --threads)."""
+    parser = argparse.ArgumentParser(description="Run one experiment of the Rewind-HNSW paper.")
+    parser.add_argument("experiment", help="a name in experiments.json")
+    parser.add_argument("--smoke", action="store_true", help="run on a small synthetic dataset")
+    parser.add_argument("--threads", type=int, help="build threads of Rewind-HNSW and hnswlib")
+    return parser.parse_args()
+
+
+def load_settings(experiment):
+    """Loads an experiment's config from experiments.json, or exits if the name is unknown."""
+    with open(BENCHMARK_DIR / "experiments.json", encoding="utf-8") as file:
+        experiments = json.load(file)
+    if experiment not in experiments:
+        sys.exit(f'There is no experiment "{experiment}". Choose one of: ' + ", ".join(experiments))
+    return experiments[experiment]
+
+
+def small_workload(workload):
+    """Returns a shrunk synthetic copy of workload for smoke runs, keeping at least
+    SMOKE_VECTORS_PER_VERSION vectors per version for ground truth."""
+    small = dict(workload)
+    small["dataset"] = "tiny"  # synthetic dataset generated by shared/prepare.py
+    shrunk_count = workload["n"] // SMOKE_SHRINK
+    minimum_count = SMOKE_VECTORS_PER_VERSION * workload["versions"]
+    small["n"] = max(shrunk_count, minimum_count)
+    return small
+
+
+def workload_name(workload, smoke):
+    """Builds the work/ directory name for a workload, e.g. bigann-1000000-v20-skewed."""
+    name = f"{workload['dataset']}-{workload['n']}-v{workload['versions']}-{workload['queries']}"
+    if "delete_percent" in workload:
+        name += f"-d{workload['delete_percent']}"
+    if "delete_percent_per_batch" in workload:
+        name += f"-db{workload['delete_percent_per_batch']}"
+    if smoke:
+        name += "-smoke"
+    return name
+
+
+def workloads_to_run(settings, smoke):
+    """Yields (name, workload) pairs for an experiment in run order, skipping duplicates.
+
+    In smoke mode, each workload is shrunk to the synthetic dataset, so multiple entries can
+    collapse to the same workload name and only the first is yielded."""
+    names_done = []
+    for workload in settings["workloads"]:
+        if smoke:
+            workload = small_workload(workload)
+        name = workload_name(workload, smoke)
+        if name in names_done:
+            continue
+        names_done.append(name)
+        yield name, workload
+
+
+def deleted_column(workload):
+    """Formats the 'deleted' column for results.txt (e.g. '10%', '1%/batch', or '-' for none)."""
+    if "delete_percent_per_batch" in workload:
+        return f"{workload['delete_percent_per_batch']}%/batch"
+    if "delete_percent" in workload:
+        return f"{workload['delete_percent']}%"
+    return "-"
+
+
+def run_command(*command):
+    """Logs a command and runs it, exiting on a nonzero return code."""
+    words = []
+    for word in command:
+        words.append(str(word))
+    print("+", " ".join(words), flush=True)
+    subprocess.run(words, check=True)
+
+
+def fetch_upstream_code():
+    """Clones hnswlib and TimestampGraph into .deps/ if missing and checks out pinned commits."""
+    for name, (url, commit) in UPSTREAM_CODE.items():
+        folder = BENCHMARK_DIR / ".deps" / name
+        if not folder.exists():
+            run_command("git", "clone", "-q", url, folder)
+        run_command("git", "-C", folder, "checkout", "-q", commit)
+
+
+@functools.cache
+def build_driver(name, *cmake_settings):
+    """Builds shared/bench.cpp into bin/<name> via CMake and returns the executable path.
+
+    cmake_settings are extra -D flags for shared/CMakeLists.txt, passed as positional arguments so
+    functools.cache can hash the call. CMake build state lives under bin/build/<name>.
+
+    CMake caches CXX on first configure, so delete bin/ if you switch compilers."""
+    # Default to g++ so CMake does not pick a different system c++ binary.
+    os.environ.setdefault("CXX", "g++")
+    bin_dir = BENCHMARK_DIR / "bin"
+    build_dir = bin_dir / "build" / name
+
+    command = ["cmake", "-S", BENCHMARK_DIR / "shared", "-B", build_dir]
+    command.append(f"-DDRIVER_NAME={name}")
+    for setting in cmake_settings:
+        command.append(f"-D{setting}")
+    run_command(*command)
+    run_command("cmake", "--build", build_dir)
+
+    return bin_dir / name
+
+
+def driver_for(system, versions):
+    """Returns the compiled benchmark binary for a system, building it if needed.
+
+    Three driver variants are built from shared/bench.cpp (flags live in shared/CMakeLists.txt):
+    * tanns / ctanns: TimestampGraph with TANNS's release flags.
+    * rewindhnsw: this repo's headers with our flags, compiled per version count because
+      HNSW_MAX_VERSIONS is a compile-time constant.
+    * naive / hnsw: upstream hnswlib with the same flags as Rewind-HNSW."""
+    if system == "tanns" or system == "ctanns":
+        return build_driver("bench_tanns", "DRIVER_SYSTEM=tanns")
+
+    if system == "rewindhnsw":
+        return build_driver(
+            f"bench_rewindhnsw_v{versions}",
+            "DRIVER_SYSTEM=rewindhnsw",
+            f"HNSW_MAX_VERSIONS={versions}",
+        )
+
+    return build_driver("bench_hnswlib", "DRIVER_SYSTEM=hnswlib")
+
+
+def larger_prepared_size(dataset, vector_count):
+    """Returns the smallest prepared data/ folder larger than vector_count for a prefix dataset
+    (BIGANN or DEEP), or None if no larger complete folder exists."""
+    if dataset not in PREFIX_DATASETS:
+        return None
+    best_dir = None
+    best_size = None
+    for folder in (BENCHMARK_DIR / "data").glob(f"{dataset}-*"):
+        size_text = folder.name[len(dataset) + 1 :]
+        if not size_text.isdigit():
+            continue
+        size = int(size_text)
+        if size <= vector_count:
+            continue
+        if not (folder / "base.fvecs").exists() or not (folder / "queries.fvecs").exists():
+            continue
+        if best_size is None or size < best_size:
+            best_dir = folder
+            best_size = size
+    return best_dir
+
+
+def prepare_dataset(dataset, vector_count):
+    """Ensures data/<dataset>-<vector_count> exists and returns its path. Slices from a larger
+    prepared prefix dataset when available, otherwise downloads the dataset."""
+    data_dir = BENCHMARK_DIR / "data" / f"{dataset}-{vector_count}"
+    if (data_dir / "base.fvecs").exists() and (data_dir / "queries.fvecs").exists():
+        return data_dir
+    larger_dir = larger_prepared_size(dataset, vector_count)
+    if larger_dir is None:
+        prepare.download(dataset, vector_count, data_dir)
+    else:
+        prepare.cut_from_larger(larger_dir, vector_count, data_dir)
+    return data_dir
+
+
+def prepare_largest_sizes(settings, smoke):
+    """Pre-downloads the largest BIGANN or DEEP size needed by an experiment so smaller sizes can
+    be sliced from it instead of downloading again. No-op in smoke mode (synthetic data only)."""
+    largest_size = {}
+    for _, workload in workloads_to_run(settings, smoke):
+        dataset = workload["dataset"]
+        if dataset in PREFIX_DATASETS:
+            largest_size[dataset] = max(largest_size.get(dataset, 0), workload["n"])
+    for dataset, vector_count in largest_size.items():
+        prepare_dataset(dataset, vector_count)
+
+
+def prepare_workload(workload, name, smoke):
+    """Prepares the dataset if needed, generates the workload files in work/<name>, and returns
+    that path. Smoke runs cap the query count at SMOKE_QUERIES."""
+    dataset = workload["dataset"]
+    vector_count = workload["n"]
+    data_dir = prepare_dataset(dataset, vector_count)
+
+    max_queries = None  # every query of the dataset
+    if smoke:
+        max_queries = SMOKE_QUERIES
+    workload_dir = BENCHMARK_DIR / "work" / name
+    return prepare.workload(
+        data_dir,
+        workload_dir,
+        vector_count,
+        workload["versions"],
+        workload["queries"],
+        workload.get("delete_percent"),
+        max_queries,
+        workload.get("delete_percent_per_batch"),
+    )
+
+
+def driver_command(driver, system, workload_dir, widths, settings, threads, ids_dir):
+    """Builds the command-line argv list to run driver on one system and workload."""
+    width_words = []
+    for width in widths:
+        width_words.append(str(width))
+
+    command = [
+        str(driver),
+        "--system",
+        system,
+        "--job",
+        str(workload_dir),
+        "--efs",
+        ",".join(width_words),
+        "--M",
+        str(settings["M"]),
+        "--efc",
+        str(settings["ef_construction"]),
+        "--seed",
+        str(settings["seed"]),
+        "--threads",
+        str(threads),
+    ]
+    if settings.get("by_version"):
+        command.append("--by-version")
+    if settings.get("history"):
+        command.append("--history")
+    if ids_dir:
+        command.extend(["--save-ids", str(ids_dir)])
+    return command
+
+
+def run_driver(driver, system, workload_dir, widths, settings, threads, ids_dir=None):
+    """Runs one benchmark driver and parses its stdout table into a list of row dicts.
+
+    Streams output line by line so progress is visible during long runs, and exits on failure."""
+    command = driver_command(driver, system, workload_dir, widths, settings, threads, ids_dir)
+    print("+", " ".join(command), flush=True)
+
+    rows = []
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as process:
+        column_names = process.stdout.readline().split()
+        print("  ", " ".join(column_names), flush=True)
+        for line in process.stdout:
+            print("  ", line.rstrip(), flush=True)
+            rows.append(dict(zip(column_names, line.split())))
+    if process.returncode != 0:
+        sys.exit(f"{driver.name} ended with exit code {process.returncode}")
+    return rows
+
+
+def run_system(system, widths, workload, workload_dir, ids_dir, settings, threads):
+    """Builds and runs the driver for one system on a workload, tagging each output row with the
+    workload metadata for results.txt."""
+    driver = driver_for(system, workload["versions"])
+    rows = run_driver(driver, system, workload_dir, widths, settings, threads, ids_dir)
+    for row in rows:
+        row.update(
+            dataset=workload["dataset"],
+            n=workload["n"],
+            versions=workload["versions"],
+            queries=workload["queries"],
+            deleted=deleted_column(workload),
+        )
+    return rows
+
+
+def write_results(path, rows, columns):
+    """Writes rows to path as a right-aligned text table with the given column order."""
+    column_width = {}
+    for column in columns:
+        column_width[column] = len(column)
+        for row in rows:
+            column_width[column] = max(column_width[column], len(str(row[column])))
+
+    header = {}
+    for column in columns:
+        header[column] = column
+
+    with open(path, "w", encoding="utf-8") as file:
+        for row in [header] + rows:
+            cells = []
+            for column in columns:
+                cells.append(str(row[column]).rjust(column_width[column]))
+            file.write("  ".join(cells) + "\n")
+
+
+def results_folder(arguments):
+    """Creates and returns results/<experiment> (appending -smoke when set)."""
+    name = arguments.experiment
+    if arguments.smoke:
+        name += "-smoke"
+    folder = BENCHMARK_DIR / "results" / name
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def main():
+    """Runs the requested experiment end to end and writes results.txt (and differences.txt when
+    save_ids is enabled)."""
+    arguments = read_arguments()
+    settings = load_settings(arguments.experiment)
+    threads = settings.get("threads", 1)
+    if arguments.threads is not None:
+        threads = arguments.threads
+
+    fetch_upstream_code()
+    prepare_largest_sizes(settings, arguments.smoke)
+
+    results_dir = results_folder(arguments)
+    results_file = results_dir / "results.txt"
+    columns = RESULT_COLUMNS
+    if settings.get("history"):
+        columns = HISTORY_COLUMNS
+
+    all_rows = []
+    differences = []
+    for name, workload in workloads_to_run(settings, arguments.smoke):
+        workload_dir = prepare_workload(workload, name, arguments.smoke)
+
+        # Save per-query returned IDs under results/<experiment>/<workload>/ when requested.
+        ids_dir = None
+        if settings.get("save_ids"):
+            ids_dir = results_dir / name
+            ids_dir.mkdir(exist_ok=True)
+
+        # Run systems in the order listed in efs, flushing results.txt after each system so
+        # partial progress is kept if a long run is interrupted.
+        for system, widths in workload["efs"].items():
+            rows = run_system(
+                system,
+                widths,
+                workload,
+                workload_dir,
+                ids_dir,
+                settings,
+                threads,
+            )
+            all_rows.extend(rows)
+            write_results(results_file, all_rows, columns)
+
+        # Count queries whose returned IDs differ between systems when save_ids is enabled.
+        if ids_dir:
+            differences.extend(compare_ids.compare(ids_dir))
+            differences_file = results_dir / "differences.txt"
+            differences_file.write_text("\n".join(differences) + "\n", encoding="utf-8")
+
+    for line in differences:
+        print(line)
+    print("wrote", results_file)
+
+
+if __name__ == "__main__":
+    main()

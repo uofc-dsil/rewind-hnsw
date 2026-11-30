@@ -1,0 +1,3 @@
+# Text files keep LF line endings on every checkout. With CRLF line endings bash rejects the
+# "set -euo pipefail" line of quickstart.sh and stops there.
+* text=auto eol=lf
